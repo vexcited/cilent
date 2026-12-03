@@ -8,7 +8,9 @@
 extern "C" {
 #endif
 
-// a client backed by its own curl handle, released with cilent_client_release or by the library given it.
+// a client whose requests run on one curl multi handle shared by every client, on a thread of its own, so they share
+// connections, http/2 streams and the certificates curl read. a request with pins or an upload uses a handle of the
+// client's own instead. released with cilent_client_release or by the library given it.
 cilent_client cilent_curl(void);
 
 #ifdef __cplusplus

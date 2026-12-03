@@ -122,6 +122,10 @@ build only the C libraries.
 
 ## In C
 
+`cilent_curl()` clients run their requests on one curl multi handle and one thread, so they share connections,
+HTTP/2 streams and the certificates curl loaded. A handle each would keep about a megabyte apart. Requests with pins
+or an upload use a handle of the client's own.
+
 C programs pass `cilent_curl()`, or any client with a `send` and a `release`: WinHTTP, libsoup, an existing curl
 handle or a test double. `send` blocks, so call the library from a worker thread in an event loop.
 

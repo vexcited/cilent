@@ -2,6 +2,7 @@
 #include <cilent/curl.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #define EXPECT(condition, what)                     \
   do {                                              \
@@ -15,6 +16,8 @@ typedef struct collected {
   size_t len;
   size_t chunks;
   size_t stop_after;
+  // the first chunk takes this long, the rest of a body coming meanwhile.
+  long slow_ms;
   uint16_t status;
   bool sized;
   char first[8];
@@ -22,6 +25,7 @@ typedef struct collected {
 
 static bool collect(void *userdata, const cilent_response *response, const uint8_t *data, size_t len) {
   collected *c = userdata;
+  if (!c->chunks && c->slow_ms) nanosleep(&(struct timespec){0, c->slow_ms * 1000000}, nullptr);
   if (!c->chunks) memcpy(c->first, data, len < sizeof c->first - 1 ? len : sizeof c->first - 1);
   c->status = response->status;
   c->sized = cilent_response_header(response, "content-length") != nullptr;
@@ -60,6 +64,14 @@ int main(void) {
   c = (collected){.stop_after = 1};
   EXPECT(stream(&curl, url, 0, &c, &response, &message) == CILENT_ERROR_CANCELLED, "a sink stops the transfer");
   EXPECT(c.chunks == 1 && strstr(message, "sink"), "cancel message");
+  free(message);
+  message = nullptr;
+
+  // the transfer ends while the sink holds its first chunk, the rest of the body waiting for it. this hung.
+  c = (collected){.stop_after = 1, .slow_ms = 300};
+  snprintf(url, sizeof url, "%s/late/40000", base);
+  EXPECT(stream(&curl, url, 0, &c, &response, &message) == CILENT_ERROR_CANCELLED, "a slow sink stops a done transfer");
+  EXPECT(c.chunks == 1, "nothing after the stop");
   free(message);
   message = nullptr;
 

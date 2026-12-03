@@ -27,6 +27,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     self.wfile.write(b"x" * 1000)
             except (BrokenPipeError, ConnectionResetError):
                 pass
+        elif self.path.startswith("/late/"):
+            # a first kilobyte alone, the rest a moment later.
+            size = int(self.path[6:])
+            self.send_response(200)
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            self.wfile.write(b"x" * 1000)
+            self.wfile.flush()
+            time.sleep(0.1)
+            self.wfile.write(b"x" * (size - 1000))
         elif self.path == "/huge":
             # announces far more than it sends then stalls, only a check of the headers refuses it in time.
             self.send_response(200)

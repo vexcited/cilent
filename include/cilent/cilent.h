@@ -118,6 +118,9 @@ typedef struct cilent_sink {
   // takes the next chunk of the body, `response` already holds the status and the headers. returning false stops
   // the transfer, which then fails with CILENT_ERROR_CANCELLED.
   bool (*write)(void *userdata, const cilent_response *response, const uint8_t *data, size_t len);
+  // asked from time to time while nothing arrives, returning false stops the transfer as `write` does. may be null,
+  // and a client may never ask it.
+  bool (*idle)(void *userdata);
 } cilent_sink;
 
 // sends `request` like cilent_send, but hands the body to `sink` as it arrives and leaves `response->body` empty.
