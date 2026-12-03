@@ -1,5 +1,5 @@
 // the net library from kotlin, sending through the default OkHttp client.
-import dev.ciko.ciphon.net.*
+import dev.ciko.cilent.net.*
 import java.util.concurrent.CountDownLatch
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
@@ -22,7 +22,7 @@ fun <T> blocking(block: suspend () -> T): T {
 }
 
 fun main() {
-  val base = System.getenv("CIPHON_TEST_URL")
+  val base = System.getenv("CILENT_TEST_URL")
   NetClient(base).use { client ->
     val hello = blocking { client.get("/hello", true) }
     expect(hello.status == 200.toUShort() && hello.body == "hello", "status and body")

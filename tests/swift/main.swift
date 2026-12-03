@@ -9,7 +9,7 @@ func expect(_ condition: Bool, _ what: @autoclosure () -> String, line: Int = #l
   }
 }
 
-let base = ProcessInfo.processInfo.environment["CIPHON_TEST_URL"]!
+let base = ProcessInfo.processInfo.environment["CILENT_TEST_URL"]!
 let client = NetClient(baseUrl: base)
 
 let hello = try await client.get(path: "/hello", follow: true)

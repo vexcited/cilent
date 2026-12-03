@@ -1,16 +1,16 @@
-// the URLSession implementation of ciphon_client, the default of the swift bindings.
+// the URLSession implementation of cilent_client, the default of the swift bindings.
 import Foundation
 
 #if canImport(FoundationNetworking)
   import FoundationNetworking
 #endif
 
-/// sends the requests of ciphon libraries with URLSession.
+/// sends the requests of cilent libraries with URLSession.
 ///
 /// libraries call it from the thread running their blocking call, it waits for URLSession there.
 /// cookies are left to the libraries, which read and send them as headers. URLSession has no connect timeout
 /// and cannot pin addresses: `connectTimeoutMs` is ignored and a request with pins is refused.
-public final class CiphonURLSession: CiphonClient {
+public final class CilentURLSession: CilentClient {
   private let session: URLSession
   // the same configuration without proxies, for requests asking for `noProxy`.
   private let direct: URLSession
@@ -24,7 +24,7 @@ public final class CiphonURLSession: CiphonClient {
     direct = URLSession(configuration: unproxied)
   }
 
-  public func send(request: CiphonRequest) throws(CiphonError) -> CiphonResponse {
+  public func send(request: CilentRequest) throws(CilentError) -> CilentResponse {
     guard let url = URL(string: request.url) else {
       throw .invalidRequest(message: "invalid url \(request.url)")
     }
@@ -56,15 +56,15 @@ public final class CiphonURLSession: CiphonClient {
     return try transfer.response()
   }
 
-  private static let methods: [CiphonMethod: String] = [
+  private static let methods: [CilentMethod: String] = [
     .get: "GET", .head: "HEAD", .post: "POST", .put: "PUT", .patch: "PATCH", .delete: "DELETE",
   ]
 
   // the schemes `protocols` allows, both when it names none.
   private static func schemes(_ protocols: UInt8) -> Set<String> {
     var schemes: Set<String> = []
-    if protocols & CiphonProtocol.http.rawValue != 0 { schemes.insert("http") }
-    if protocols & CiphonProtocol.https.rawValue != 0 { schemes.insert("https") }
+    if protocols & CilentProtocol.http.rawValue != 0 { schemes.insert("http") }
+    if protocols & CilentProtocol.https.rawValue != 0 { schemes.insert("https") }
     return schemes.isEmpty ? ["http", "https"] : schemes
   }
 }
@@ -137,7 +137,7 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
     done.signal()
   }
 
-  func response() throws(CiphonError) -> CiphonResponse {
+  func response() throws(CilentError) -> CilentResponse {
     if let refused {
       throw .invalidRequest(message: "the scheme of \(refused) is not allowed")
     }
@@ -153,21 +153,21 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
     guard let http = urlResponse as? HTTPURLResponse else {
       throw .network(message: "the response is not http")
     }
-    return CiphonResponse(
+    return CilentResponse(
       status: UInt16(http.statusCode), headers: Self.headers(of: http), body: [UInt8](data),
       url: http.url?.absoluteString)
   }
 
   // URLSession joins repeated headers with commas, cookies are split back into one header each.
-  private static func headers(of response: HTTPURLResponse) -> [CiphonHeader] {
-    var headers: [CiphonHeader] = []
+  private static func headers(of response: HTTPURLResponse) -> [CilentHeader] {
+    var headers: [CilentHeader] = []
     var fields: [String: String] = [:]
     for (name, value) in response.allHeaderFields {
       guard let name = name as? String, let value = value as? String else { continue }
       if name.caseInsensitiveCompare("set-cookie") == .orderedSame {
         fields[name] = value
       } else {
-        headers.append(CiphonHeader(name: name, value: value))
+        headers.append(CilentHeader(name: name, value: value))
       }
     }
     if let url = response.url {
@@ -176,13 +176,13 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
         if !cookie.domain.isEmpty { value += "; Domain=\(cookie.domain)" }
         if cookie.isSecure { value += "; Secure" }
         if cookie.isHTTPOnly { value += "; HttpOnly" }
-        headers.append(CiphonHeader(name: "Set-Cookie", value: value))
+        headers.append(CilentHeader(name: "Set-Cookie", value: value))
       }
     }
     return headers
   }
 
-  private static func lift(_ error: URLError) -> CiphonError {
+  private static func lift(_ error: URLError) -> CilentError {
     let message = error.localizedDescription
     switch error.code {
     case .timedOut:

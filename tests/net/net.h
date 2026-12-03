@@ -1,7 +1,7 @@
-// a library sending its requests through the ciphon client it is given.
+// a library sending its requests through the cilent client it is given.
 #pragma once
 
-#include <ciphon/ciphon.h>
+#include <cilent/cilent.h>
 
 typedef enum CIFFI_ERROR net_error : int32_t {
   NET_OK = 0,
@@ -33,7 +33,7 @@ CIFFI_DESTRUCTOR void net_reply_dispose(net_reply *reply);
 /// a client sending its requests through the given http client.
 typedef struct CIFFI_OBJECT net_client net_client;
 
-CIFFI_CONSTRUCTOR net_client *net_client_new(const char *base_url, ciphon_client http);
+CIFFI_CONSTRUCTOR net_client *net_client_new(const char *base_url, cilent_client http);
 CIFFI_DESTRUCTOR void net_client_free(net_client *client);
 
 /// fetches `path`, following redirects when `follow` is set.

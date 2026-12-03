@@ -1,5 +1,5 @@
 // the net library used from c with the libcurl client.
-#include <ciphon/curl.h>
+#include <cilent/curl.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -14,9 +14,9 @@
   } while (0)
 
 int main(void) {
-  const char *base = getenv("CIPHON_TEST_URL");
-  EXPECT(base, "CIPHON_TEST_URL is set");
-  net_client *client = net_client_new(base, ciphon_curl());
+  const char *base = getenv("CILENT_TEST_URL");
+  EXPECT(base, "CILENT_TEST_URL is set");
+  net_client *client = net_client_new(base, cilent_curl());
 
   net_reply reply;
   EXPECT(net_client_get(client, "/hello", true, &reply) == NET_OK, "get");
@@ -53,7 +53,7 @@ int main(void) {
   EXPECT(strstr(net_last_error(), "404"), "error message");
   net_client_free(client);
 
-  net_client *offline = net_client_new("http://127.0.0.1:1", ciphon_curl());
+  net_client *offline = net_client_new("http://127.0.0.1:1", cilent_curl());
   EXPECT(net_client_get(offline, "/", true, &reply) == NET_ERROR_TRANSPORT, "transport errors");
   net_client_free(offline);
 

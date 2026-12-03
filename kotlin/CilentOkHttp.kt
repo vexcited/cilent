@@ -1,5 +1,5 @@
-// the OkHttp implementation of ciphon_client, the default of the kotlin bindings.
-package dev.ciko.ciphon
+// the OkHttp implementation of cilent_client, the default of the kotlin bindings.
+package dev.ciko.cilent
 
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -16,17 +16,17 @@ import okhttp3.Response
 import okio.Buffer
 
 /**
- * sends the requests of ciphon libraries with OkHttp.
+ * sends the requests of cilent libraries with OkHttp.
  *
  * libraries call it from the thread running their blocking call, the request runs synchronously there.
  * cookies are left to the libraries, which read and send them as headers.
  */
-class CiphonOkHttp(private val client: OkHttpClient = OkHttpClient()) : CiphonClient {
-  override fun send(request: CiphonRequest): CiphonResponse {
+class CilentOkHttp(private val client: OkHttpClient = OkHttpClient()) : CilentClient {
+  override fun send(request: CilentRequest): CilentResponse {
     val schemes = schemes(request.protocols)
     val url = request.url.toHttpUrlOrNull()
     if (url != null && url.scheme !in schemes) {
-      throw CiphonException.InvalidRequest("the scheme of ${request.url} is not allowed")
+      throw CilentException.InvalidRequest("the scheme of ${request.url} is not allowed")
     }
     val call = client.newBuilder()
       .followRedirects(request.followRedirects)
@@ -47,13 +47,13 @@ class CiphonOkHttp(private val client: OkHttpClient = OkHttpClient()) : CiphonCl
     val method = request.method.name
     // OkHttp refuses a body on GET and HEAD and requires one on POST, PUT and PATCH.
     val body = when (request.method) {
-      CiphonMethod.GET, CiphonMethod.HEAD -> null
+      CilentMethod.GET, CilentMethod.HEAD -> null
       else -> request.body.toRequestBody()
     }
     val builder = try {
       Request.Builder().url(request.url).method(method, body)
     } catch (e: IllegalArgumentException) {
-      throw CiphonException.InvalidRequest(e.message ?: "invalid request")
+      throw CilentException.InvalidRequest(e.message ?: "invalid request")
     }
     for (header in request.headers) builder.addHeader(header.name, header.value)
 
@@ -65,21 +65,21 @@ class CiphonOkHttp(private val client: OkHttpClient = OkHttpClient()) : CiphonCl
           val next = response.request.url.resolve(location)
           if (next == null || next.scheme !in schemes) throw RefusedScheme(location)
         }
-        return CiphonResponse(
+        return CilentResponse(
           status = response.code.toUShort(),
-          headers = response.headers.map { (name, value) -> CiphonHeader(name, value) },
+          headers = response.headers.map { (name, value) -> CilentHeader(name, value) },
           body = read(response, request.maxResponseLen),
           url = response.request.url.toString(),
         )
       }
     } catch (e: RefusedScheme) {
-      throw CiphonException.InvalidRequest("the scheme of ${e.message} is not allowed")
+      throw CilentException.InvalidRequest("the scheme of ${e.message} is not allowed")
     } catch (e: SSLException) {
-      throw CiphonException.Tls(e.message ?: "tls failure")
+      throw CilentException.Tls(e.message ?: "tls failure")
     } catch (e: InterruptedIOException) {
-      throw CiphonException.Timeout(e.message ?: "timeout")
+      throw CilentException.Timeout(e.message ?: "timeout")
     } catch (e: IOException) {
-      throw CiphonException.Network(e.message ?: "network failure")
+      throw CilentException.Network(e.message ?: "network failure")
     }
   }
 
@@ -88,14 +88,14 @@ class CiphonOkHttp(private val client: OkHttpClient = OkHttpClient()) : CiphonCl
   @OptIn(CiffiInternal::class)
   private fun schemes(protocols: UByte): Set<String> {
     val allowed = buildSet {
-      if (protocols.toInt() and CiphonProtocol.HTTP.ciffiRaw != 0) add("http")
-      if (protocols.toInt() and CiphonProtocol.HTTPS.ciffiRaw != 0) add("https")
+      if (protocols.toInt() and CilentProtocol.HTTP.ciffiRaw != 0) add("http")
+      if (protocols.toInt() and CilentProtocol.HTTPS.ciffiRaw != 0) add("https")
     }
     return allowed.ifEmpty { setOf("http", "https") }
   }
 
   // resolves the pinned hosts to their addresses only, OkHttp looks hosts up without their port.
-  private fun pinned(pins: List<CiphonPin>, port: Int?): Dns {
+  private fun pinned(pins: List<CilentPin>, port: Int?): Dns {
     val addresses = pins
       .filter { it.port.toInt() == 0 || it.port.toInt() == port }
       .groupBy({ it.host.lowercase() }, { InetAddress.getByName(it.address) })
@@ -108,7 +108,7 @@ class CiphonOkHttp(private val client: OkHttpClient = OkHttpClient()) : CiphonCl
   private fun read(response: Response, limit: ULong): ByteArray {
     val body = response.body ?: return ByteArray(0)
     if (limit == 0uL || response.request.method == "HEAD") return body.bytes()
-    val tooLarge = CiphonException.TooLarge("the response body exceeds $limit bytes")
+    val tooLarge = CilentException.TooLarge("the response body exceeds $limit bytes")
     // OkHttp decodes gzip itself and then drops content-length, an announced length is the decoded one.
     if (body.contentLength() > 0 && body.contentLength().toULong() > limit) throw tooLarge
     val buffer = Buffer()

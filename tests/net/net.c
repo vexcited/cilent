@@ -9,7 +9,7 @@
 
 struct net_client {
   char *base_url;
-  ciphon_client http;
+  cilent_client http;
 };
 
 static thread_local char last_error[256];
@@ -32,7 +32,7 @@ void net_reply_dispose(net_reply *reply) {
   *reply = (net_reply){};
 }
 
-net_client *net_client_new(const char *base_url, ciphon_client http) {
+net_client *net_client_new(const char *base_url, cilent_client http) {
   net_client *client = calloc(1, sizeof *client);
   client->base_url = strdup(base_url);
   client->http = http;
@@ -41,7 +41,7 @@ net_client *net_client_new(const char *base_url, ciphon_client http) {
 
 void net_client_free(net_client *client) {
   if (!client) return;
-  ciphon_client_release(&client->http);
+  cilent_client_release(&client->http);
   free(client->base_url);
   free(client);
 }
@@ -52,16 +52,16 @@ typedef struct options {
   uint8_t protocols;
 } options;
 
-[[nodiscard]] static net_error request(net_client *client, ciphon_method method, const char *path, const char *body,
+[[nodiscard]] static net_error request(net_client *client, cilent_method method, const char *path, const char *body,
                                        bool follow, uint64_t max, options opts, net_reply *reply) {
   char url[512];
   // the base url is `http://127.0.0.1:<port>`, a pinned host replaces its address.
   const char *at = opts.host ? strrchr(client->base_url, ':') : nullptr;
   if (at) snprintf(url, sizeof url, "http://%s%s%s", opts.host, at, path);
   else snprintf(url, sizeof url, "%s%s", client->base_url, path);
-  ciphon_pin pin = {.host = opts.host, .address = opts.address};
-  ciphon_header headers[] = {{.name = "Accept", .value = "text/plain"}, {.name = "Content-Type", .value = "text/plain"}};
-  ciphon_request req = {
+  cilent_pin pin = {.host = opts.host, .address = opts.address};
+  cilent_header headers[] = {{.name = "Accept", .value = "text/plain"}, {.name = "Content-Type", .value = "text/plain"}};
+  cilent_request req = {
     .method = method,
     .url = url,
     .headers = headers,
@@ -75,14 +75,14 @@ typedef struct options {
     .pins = &pin,
     .pins_count = opts.host ? 1 : 0,
   };
-  ciphon_response res = {};
+  cilent_response res = {};
   char *message = nullptr;
   defer free(message);
-  ciphon_error code = ciphon_send(&client->http, &req, &res, &message);
-  if (code != CIPHON_OK)
-    return fail(code == CIPHON_ERROR_TOO_LARGE ? NET_ERROR_TOO_LARGE : NET_ERROR_TRANSPORT, "%s: %s", url,
+  cilent_error code = cilent_send(&client->http, &req, &res, &message);
+  if (code != CILENT_OK)
+    return fail(code == CILENT_ERROR_TOO_LARGE ? NET_ERROR_TOO_LARGE : NET_ERROR_TRANSPORT, "%s: %s", url,
                 message ? message : "no details");
-  defer ciphon_response_dispose(&res);
+  defer cilent_response_dispose(&res);
   if (res.status >= 400) return fail(NET_ERROR_STATUS, "%s answered %u", url, res.status);
 
   net_reply out = {.status = res.status, .body = calloc(res.body_len + 1, 1)};
@@ -92,7 +92,7 @@ typedef struct options {
     if (!out.cookie) out.cookie = strdup(res.headers[i].value);
     out.cookies++;
   }
-  const char *location = ciphon_response_header(&res, "location");
+  const char *location = cilent_response_header(&res, "location");
   if (location) out.location = strdup(location);
   if (res.url) out.url = strdup(res.url);
   *reply = out;
@@ -100,25 +100,25 @@ typedef struct options {
 }
 
 net_error net_client_get(net_client *client, const char *path, bool follow, net_reply *reply) {
-  return request(client, CIPHON_METHOD_GET, path, nullptr, follow, 0, (options){}, reply);
+  return request(client, CILENT_METHOD_GET, path, nullptr, follow, 0, (options){}, reply);
 }
 
 net_error net_client_get_capped(net_client *client, const char *path, uint64_t max, net_reply *reply) {
-  return request(client, CIPHON_METHOD_GET, path, nullptr, true, max, (options){}, reply);
+  return request(client, CILENT_METHOD_GET, path, nullptr, true, max, (options){}, reply);
 }
 
 net_error net_client_get_pinned(net_client *client, const char *host, const char *address, const char *path,
                                 net_reply *reply) {
   options opts = {.host = host, .address = address};
-  return request(client, CIPHON_METHOD_GET, path, nullptr, true, 0, opts, reply);
+  return request(client, CILENT_METHOD_GET, path, nullptr, true, 0, opts, reply);
 }
 
 net_error net_client_get_secure(net_client *client, const char *path, net_reply *reply) {
-  options opts = {.protocols = CIPHON_PROTOCOL_HTTPS};
-  return request(client, CIPHON_METHOD_GET, path, nullptr, true, 0, opts, reply);
+  options opts = {.protocols = CILENT_PROTOCOL_HTTPS};
+  return request(client, CILENT_METHOD_GET, path, nullptr, true, 0, opts, reply);
 }
 
 net_error net_client_post(net_client *client, const char *path, const char *body, net_reply *reply) {
-  return request(client, CIPHON_METHOD_POST, path, body, true, 0, (options){}, reply);
+  return request(client, CILENT_METHOD_POST, path, body, true, 0, (options){}, reply);
 }
 

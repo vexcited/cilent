@@ -1,4 +1,4 @@
-#include <ciphon/curl.h>
+#include <cilent/curl.h>
 
 #include <curl/curl.h>
 #include <pthread.h>
@@ -15,10 +15,10 @@ typedef struct client {
 } client;
 
 typedef struct buffer {
-  const ciphon_request *request;
-  const ciphon_sink *sink;
-  const ciphon_source *source;
-  ciphon_response *response;
+  const cilent_request *request;
+  const cilent_sink *sink;
+  const cilent_source *source;
+  cilent_response *response;
   size_t capacity;
   uint64_t received;
   uint64_t sent;
@@ -54,7 +54,7 @@ static void global_init(void) {
 
 static size_t on_body(char *data, size_t size, size_t count, void *user) {
   buffer *b = user;
-  ciphon_response *res = b->response;
+  cilent_response *res = b->response;
   size_t n = size * count;
   uint64_t max = b->request->max_response_len;
   b->received += n;
@@ -100,19 +100,19 @@ static int on_seek(void *user, curl_off_t offset, int origin) {
 // whether the headers of the final response announce a body over the cap. a compressed length says nothing of
 // the decoded size, the body is then checked as it arrives.
 static bool announces_too_large(const buffer *b) {
-  const ciphon_response *res = b->response;
+  const cilent_response *res = b->response;
   uint64_t max = b->request->max_response_len;
-  if (!max || b->request->method == CIPHON_METHOD_HEAD || res->status < 200) return false;
+  if (!max || b->request->method == CILENT_METHOD_HEAD || res->status < 200) return false;
   if (b->request->follow_redirects && res->status >= 300 && res->status < 400) return false;
-  const char *length = ciphon_response_header(res, "content-length");
-  if (!length || ciphon_response_header(res, "content-encoding")) return false;
+  const char *length = cilent_response_header(res, "content-length");
+  if (!length || cilent_response_header(res, "content-encoding")) return false;
   return strtoull(length, nullptr, 10) > max;
 }
 
 // keeps every header line of the last response, a redirect followed by curl starts the list over.
 static size_t on_header(char *line, size_t size, size_t count, void *user) {
   buffer *b = user;
-  ciphon_response *res = b->response;
+  cilent_response *res = b->response;
   size_t n = size * count;
   if (n > 5 && strncmp(line, "HTTP/", 5) == 0) {
     for (size_t i = 0; i < res->headers_count; i++) {
@@ -134,45 +134,45 @@ static size_t on_header(char *line, size_t size, size_t count, void *user) {
   const char *end = line + n;
   while (value < end && (*value == ' ' || *value == '\t')) value++;
   while (end > value && (end[-1] == '\r' || end[-1] == '\n' || end[-1] == ' ')) end--;
-  ciphon_header *grown = realloc(res->headers, (res->headers_count + 1) * sizeof *grown);
+  cilent_header *grown = realloc(res->headers, (res->headers_count + 1) * sizeof *grown);
   if (!grown) return 0;
   res->headers = grown;
-  res->headers[res->headers_count++] = (ciphon_header){
+  res->headers[res->headers_count++] = (cilent_header){
     .name = strndup(line, (size_t)(colon - line)),
     .value = strndup(value, (size_t)(end - value)),
   };
   return n;
 }
 
-static const char *method_name(ciphon_method method) {
+static const char *method_name(cilent_method method) {
   switch (method) {
-    case CIPHON_METHOD_HEAD: return "HEAD";
-    case CIPHON_METHOD_POST: return "POST";
-    case CIPHON_METHOD_PUT: return "PUT";
-    case CIPHON_METHOD_PATCH: return "PATCH";
-    case CIPHON_METHOD_DELETE: return "DELETE";
+    case CILENT_METHOD_HEAD: return "HEAD";
+    case CILENT_METHOD_POST: return "POST";
+    case CILENT_METHOD_PUT: return "PUT";
+    case CILENT_METHOD_PATCH: return "PATCH";
+    case CILENT_METHOD_DELETE: return "DELETE";
     default: return "GET";
   }
 }
 
-static ciphon_error error_code(CURLcode rc) {
+static cilent_error error_code(CURLcode rc) {
   switch (rc) {
-    case CURLE_OPERATION_TIMEDOUT: return CIPHON_ERROR_TIMEOUT;
+    case CURLE_OPERATION_TIMEDOUT: return CILENT_ERROR_TIMEOUT;
     case CURLE_SSL_CONNECT_ERROR:
     case CURLE_PEER_FAILED_VERIFICATION:
     case CURLE_SSL_CACERT_BADFILE:
-    case CURLE_SSL_CERTPROBLEM: return CIPHON_ERROR_TLS;
-    case CURLE_ABORTED_BY_CALLBACK: return CIPHON_ERROR_CANCELLED;
+    case CURLE_SSL_CERTPROBLEM: return CILENT_ERROR_TLS;
+    case CURLE_ABORTED_BY_CALLBACK: return CILENT_ERROR_CANCELLED;
     case CURLE_URL_MALFORMAT:
-    case CURLE_UNSUPPORTED_PROTOCOL: return CIPHON_ERROR_INVALID_REQUEST;
-    default: return CIPHON_ERROR_NETWORK;
+    case CURLE_UNSUPPORTED_PROTOCOL: return CILENT_ERROR_INVALID_REQUEST;
+    default: return CILENT_ERROR_NETWORK;
   }
 }
 
 static const char *protocol_names(uint8_t protocols) {
-  switch (protocols & (CIPHON_PROTOCOL_HTTP | CIPHON_PROTOCOL_HTTPS)) {
-    case CIPHON_PROTOCOL_HTTP: return "http";
-    case CIPHON_PROTOCOL_HTTPS: return "https";
+  switch (protocols & (CILENT_PROTOCOL_HTTP | CILENT_PROTOCOL_HTTPS)) {
+    case CILENT_PROTOCOL_HTTP: return "http";
+    case CILENT_PROTOCOL_HTTPS: return "https";
     default: return "http,https";
   }
 }
@@ -189,28 +189,28 @@ static long url_port(const char *url) {
   return n;
 }
 
-static long pin_port(const ciphon_pin *pin, long url_port) { return pin->port ? pin->port : url_port; }
+static long pin_port(const cilent_pin *pin, long url_port) { return pin->port ? pin->port : url_port; }
 
 // the pins as curl resolve entries, `host:port:address,address`, after the removal of the previous ones, which
 // curl would keep in the dns cache of the handle. false when a pin can't be read.
-static bool resolve_entries(client *self, const ciphon_request *request, struct curl_slist **out) {
+static bool resolve_entries(client *self, const cilent_request *request, struct curl_slist **out) {
   struct curl_slist *list = nullptr, *unpin = nullptr;
   for (struct curl_slist *e = self->unpin; e; e = e->next) list = curl_slist_append(list, e->data);
   long port = request->pins_count ? url_port(request->url) : 0;
   bool ok = !request->pins_count || port;
   for (size_t i = 0; i < request->pins_count && ok; i++) {
-    const ciphon_pin *pin = &request->pins[i];
+    const cilent_pin *pin = &request->pins[i];
     ok = pin->host && *pin->host && !strchr(pin->host, ':') && pin->address && *pin->address;
   }
   for (size_t i = 0; i < request->pins_count && ok; i++) {
-    const ciphon_pin *pin = &request->pins[i];
+    const cilent_pin *pin = &request->pins[i];
     bool seen = false;
     for (size_t j = 0; j < i && !seen; j++)
       seen = pin_port(&request->pins[j], port) == pin_port(pin, port) && !strcasecmp(request->pins[j].host, pin->host);
     if (seen) continue;
     size_t len = (size_t)snprintf(nullptr, 0, "%s:%ld:", pin->host, pin_port(pin, port));
     for (size_t j = i; j < request->pins_count; j++) {
-      const ciphon_pin *same = &request->pins[j];
+      const cilent_pin *same = &request->pins[j];
       if (pin_port(same, port) == pin_port(pin, port) && !strcasecmp(same->host, pin->host))
         len += strlen(same->address) + 3;
     }
@@ -222,7 +222,7 @@ static bool resolve_entries(client *self, const ciphon_request *request, struct 
     size_t at = (size_t)snprintf(line, len + 1, "%s:%ld:", pin->host, pin_port(pin, port));
     const char *sep = "";
     for (size_t j = i; j < request->pins_count; j++) {
-      const ciphon_pin *same = &request->pins[j];
+      const cilent_pin *same = &request->pins[j];
       if (pin_port(same, port) != pin_port(pin, port) || strcasecmp(same->host, pin->host)) continue;
       // curl reads v6 addresses in brackets.
       at += (size_t)snprintf(line + at, len + 1 - at, strchr(same->address, ':') ? "%s[%s]" : "%s%s", sep,
@@ -246,18 +246,18 @@ static bool resolve_entries(client *self, const ciphon_request *request, struct 
   return true;
 }
 
-static ciphon_error client_send(void *userdata, const ciphon_request *request, ciphon_response *response,
+static cilent_error client_send(void *userdata, const cilent_request *request, cilent_response *response,
                                 char **message) {
   client *self = userdata;
-  *response = (ciphon_response){};
+  *response = (cilent_response){};
   buffer b = {.request = request,
-              .sink = ciphon_request_sink(request),
-              .source = ciphon_request_source(request),
+              .sink = cilent_request_sink(request),
+              .source = cilent_request_source(request),
               .response = response};
   struct curl_slist *headers = nullptr;
   for (size_t i = 0; i < request->headers_count; i++) {
     // a line of its own length, a token in a header may take kilobytes.
-    const ciphon_header *h = &request->headers[i];
+    const cilent_header *h = &request->headers[i];
     size_t len = strlen(h->name) + strlen(h->value) + 3;
     char *line = malloc(len);
     if (!line) continue;
@@ -273,7 +273,7 @@ static ciphon_error client_send(void *userdata, const ciphon_request *request, c
     pthread_mutex_unlock(&self->lock);
     curl_slist_free_all(headers);
     *message = strdup("a pin names no host, no address or no port");
-    return CIPHON_ERROR_INVALID_REQUEST;
+    return CILENT_ERROR_INVALID_REQUEST;
   }
   CURL *curl = self->curl;
   // the handle is reused so connections stay alive between requests, only the options are reset.
@@ -282,16 +282,16 @@ static ciphon_error client_send(void *userdata, const ciphon_request *request, c
   if (shared && !request->pins_count && !self->unpin) curl_easy_setopt(curl, CURLOPT_SHARE, shared);
   curl_easy_setopt(curl, CURLOPT_URL, request->url);
   curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, method_name(request->method));
-  if (request->method == CIPHON_METHOD_HEAD) curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
+  if (request->method == CILENT_METHOD_HEAD) curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
   if (b.source) {
     curl_easy_setopt(curl, CURLOPT_UPLOAD, 1L);
     curl_easy_setopt(curl, CURLOPT_READFUNCTION, on_read);
     curl_easy_setopt(curl, CURLOPT_READDATA, &b);
     curl_easy_setopt(curl, CURLOPT_SEEKFUNCTION, on_seek);
     curl_easy_setopt(curl, CURLOPT_SEEKDATA, &b);
-    curl_off_t len = b.source->len == CIPHON_LENGTH_UNKNOWN ? -1 : (curl_off_t)b.source->len;
+    curl_off_t len = b.source->len == CILENT_LENGTH_UNKNOWN ? -1 : (curl_off_t)b.source->len;
     curl_easy_setopt(curl, CURLOPT_INFILESIZE_LARGE, len);
-  } else if (request->body_len || request->method == CIPHON_METHOD_POST) {
+  } else if (request->body_len || request->method == CILENT_METHOD_POST) {
     curl_easy_setopt(curl, CURLOPT_POSTFIELDS, request->body ? (const char *)request->body : "");
     curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)request->body_len);
   }
@@ -328,26 +328,26 @@ static ciphon_error client_send(void *userdata, const ciphon_request *request, c
   curl_slist_free_all(resolve);
 
   if (rc != CURLE_OK) {
-    ciphon_response_dispose(response);
+    cilent_response_dispose(response);
     if (b.too_large) {
       *message = malloc(64);
       if (*message)
         snprintf(*message, 64, "the response body exceeds %llu bytes", (unsigned long long)request->max_response_len);
-      return CIPHON_ERROR_TOO_LARGE;
+      return CILENT_ERROR_TOO_LARGE;
     }
     if (b.stopped) {
       *message = strdup("the sink stopped the transfer");
-      return CIPHON_ERROR_CANCELLED;
+      return CILENT_ERROR_CANCELLED;
     }
     if (b.source_failed) {
       *message = strdup("the source stopped the transfer");
-      return CIPHON_ERROR_CANCELLED;
+      return CILENT_ERROR_CANCELLED;
     }
     *message = strdup(*error ? error : curl_easy_strerror(rc));
     return error_code(rc);
   }
   response->status = (uint16_t)status;
-  return CIPHON_OK;
+  return CILENT_OK;
 }
 
 static void client_release(void *userdata) {
@@ -358,10 +358,10 @@ static void client_release(void *userdata) {
   free(self);
 }
 
-ciphon_client ciphon_curl(void) {
+cilent_client cilent_curl(void) {
   pthread_once(&global_once, global_init);
   client *self = calloc(1, sizeof *self);
   self->curl = curl_easy_init();
   pthread_mutex_init(&self->lock, nullptr);
-  return (ciphon_client){.userdata = self, .send = client_send, .release = client_release};
+  return (cilent_client){.userdata = self, .send = client_send, .release = client_release};
 }
