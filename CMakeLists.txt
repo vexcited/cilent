@@ -33,7 +33,7 @@ if(PROJECT_IS_TOP_LEVEL AND CILENT_BINDINGS)
   endif()
 endif()
 
-add_library(cilent STATIC src/cilent.c)
+add_library(cilent STATIC src/cilent.c src/reader.c)
 add_library(cilent::cilent ALIAS cilent)
 target_include_directories(cilent PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>)
 set_target_properties(cilent PROPERTIES POSITION_INDEPENDENT_CODE ON)

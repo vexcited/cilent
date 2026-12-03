@@ -47,6 +47,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             time.sleep(3)
         elif self.path == "/hello":
             self.reply(200, "hello", [("Set-Cookie", "session=abc; Path=/"), ("Set-Cookie", "theme=dark; Path=/")])
+        elif self.path.startswith("/file/") or self.path.startswith("/whole/"):
+            # the bytes `i % 251`, a range answered unless the path is /whole/.
+            self.file(int(self.path.rsplit("/", 1)[1]), self.path.startswith("/file/"))
+        elif self.path == "/requests":
+            self.reply(200, str(Handler.files))
+        elif self.path == "/stall":
+            self.send_response(206)
+            self.send_header("Content-Range", "bytes 0-999999/1000000")
+            self.send_header("Content-Length", "1000000")
+            self.end_headers()
+            self.wfile.write(bytes(i % 251 for i in range(1000)))
+            self.wfile.flush()
+            time.sleep(5)
         elif self.path == "/token-length":
             self.reply(200, str(len(self.headers.get("X-Token", ""))))
         elif self.path == "/redirect":
@@ -55,6 +68,30 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.reply(302, "", [("Location", "ftp://127.0.0.1/hello")])
         else:
             self.reply(404, "missing")
+
+    files = 0
+
+    def file(self, size, ranges):
+        Handler.files += 1
+        start = 0
+        asked = self.headers.get("Range", "")
+        if ranges and asked.startswith("bytes="):
+            start = int(asked[6:].split("-")[0])
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{size - 1}/{size}")
+        else:
+            self.send_response(200)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Content-Length", str(size - start))
+        self.end_headers()
+        try:
+            at = start
+            while at < size:
+                n = min(65536, size - at)
+                self.wfile.write(bytes(i % 251 for i in range(at, at + n)))
+                at += n
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def body(self):
         if self.headers.get("Transfer-Encoding", "").lower() != "chunked":

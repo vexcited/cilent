@@ -140,6 +140,22 @@ app_client *client = app_client_new(url, (cilent_client){.userdata = ctx, .send 
 
 To stream, `send` asks `cilent_request_sink(request)` for the sink of the request and writes the body to it instead of the response. It gets null for a plain `cilent_send`, and for a request it did not receive itself. Likewise `cilent_request_source(request)` gives the source of an upload, whose reads stay within its length.
 
+A file read at any offset, as a media player reads one, is a `cilent_reader` from `<cilent/reader.h>`. It streams
+a ranged GET from where the reads are, holds a megabyte ahead of them, and sends a new range when a read lands far
+from it. Reads far apart, such as the start, the index at the end and where a video plays, keep a transfer each, three
+at most, and the first 256 KiB stay for the headers a player reads again and again.
+
+```c
+cilent_reader *video = cilent_reader_new(cilent_curl, &(cilent_request){.url = url, .follow_redirects = true});
+uint64_t len;
+const char *type;
+if (cilent_reader_open(video, &len, &type) == CILENT_OK) {
+  size_t got;
+  cilent_reader_read(video, offset, buffer, sizeof buffer, &got);
+}
+cilent_reader_free(video);
+```
+
 Installed, cilent is a pair of static libraries and its headers. `<cilent/ciffi.h>` is a copy of the ciffi
 markers, so C users never need ciffi.
 
